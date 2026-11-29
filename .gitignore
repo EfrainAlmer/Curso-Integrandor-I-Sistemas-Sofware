@@ -3,3 +3,6 @@ nbproject/private/
 config.properties
 *.bak
 logs/
+# IntelliJ IDEA
+.idea/
+*.iml

@@ -117,7 +117,12 @@ public class RespaldoDAOImpl extends JdbcSupport implements IRespaldoDAO {
                 .orElseThrow(() -> new BusinessException("Configure backup.carpeta en config.properties."));
     }
 
-    private static void validarRuta(String ruta) {
+    /**
+     * BACKUP y RESTORE no aceptan parámetros (?) para la ruta, por eso la ruta se concatena:
+     * esta lista blanca de caracteres (sin comillas ni punto y coma) evita la inyección SQL.
+     * Visible en el paquete para la prueba de seguridad RespaldoRutaSeguraTest.
+     */
+    static void validarRuta(String ruta) {
         if (ruta == null || !RUTA_SEGURA.matcher(ruta).matches() || ruta.contains("..")) {
             throw new BusinessException("La ruta del respaldo contiene caracteres no permitidos: use letras, "
                     + "números, espacios y \\ : _ - .");

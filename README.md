@@ -70,7 +70,9 @@ I (interfaces pequeñas por agregado), D (los services reciben interfaces por co
 - Contraseñas con **BCrypt costo 12** y sal aleatoria; nunca en texto plano ni en logs (RNF02).
 - Bloqueo de 15 minutos tras 3 intentos fallidos; cambio obligatorio en el primer ingreso (RF02).
 - Permisos verificados **en cada service** según el rol; el apoderado solo ve a su alumno (RNF03).
-- Solo `PreparedStatement` (sin concatenar datos del usuario); entradas validadas en `Validaciones`.
+- `PreparedStatement` en todas las consultas (sin concatenar datos del usuario). Única excepción: `BACKUP`/`RESTORE` en
+  `RespaldoDAOImpl`, que no admiten parámetros; ahí la ruta se valida con lista blanca (`RespaldoRutaSeguraTest`).
+  Entradas validadas en `Validaciones`.
 - Login de BD con mínimo privilegio; credenciales fuera del código y de Git.
 - Bitácora de auditoría (usuario, fecha, valor anterior y nuevo) en notas, asistencia, periodos y cuentas (RF09).
 
@@ -98,9 +100,13 @@ I (interfaces pequeñas por agregado), D (los services reciben interfaces por co
 
 ## 7. Pruebas
 
-`src/test/java`: 97 pruebas (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
-`ConsultasTest`, `ReglaCalificativoTest`, `BCryptUtilTest`, `ValidacionesTest`). Los DAO se simulan con
-Mockito, así las pruebas no necesitan SQL Server.
+`src/test/java`: 117 pruebas en 9 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
+`ConsultasTest`, `ReglaCalificativoTest`, `BCryptUtilTest`, `ValidacionesTest` y las de seguridad
+`InyeccionSqlTest` y `RespaldoRutaSeguraTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
+SQL Server.
+
+- Cobertura: `mvn test` genera también el reporte de JaCoCo en `target/site/jacoco/index.html`
+  (las vistas Swing se excluyen porque se prueban con los casos manuales del plan de pruebas).
 
 ## 8. Manual de usuario
 
