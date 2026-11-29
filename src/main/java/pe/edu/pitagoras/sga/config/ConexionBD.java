@@ -19,6 +19,7 @@ public final class ConexionBD {
 
     private static final Logger LOG = LoggerFactory.getLogger(ConexionBD.class);
     private static final int MAX_CONEXIONES = 3;
+    private static final long TIMEOUT_POR_DEFECTO_MS = 3000;
 
     private static HikariDataSource pool;
     private static AppConfig configuracion;
@@ -36,14 +37,7 @@ public final class ConexionBD {
         if (pool != null) {
             return;
         }
-        HikariConfig hc = new HikariConfig();
-        hc.setJdbcUrl(config.obtener("db.url"));
-        hc.setUsername(config.obtener("db.user"));
-        hc.setPassword(config.obtener("db.password"));
-        hc.setMaximumPoolSize(MAX_CONEXIONES);
-        hc.setMinimumIdle(1);
-        hc.setConnectionTimeout(3000);
-        hc.setPoolName("sga-pool");
+        HikariConfig hc = crearConfiguracion(config);
         try {
             pool = new HikariDataSource(hc);
         } catch (RuntimeException e) {
@@ -52,7 +46,52 @@ public final class ConexionBD {
                     + "Verifique que SQL Server esté encendido y revise config.properties.", e);
         }
         configuracion = config;
-        LOG.info("Pool de conexiones iniciado (máximo {} conexiones)", MAX_CONEXIONES);
+        LOG.info("Pool de conexiones iniciado (máximo {} conexiones, espera {} ms)", MAX_CONEXIONES,
+                hc.getConnectionTimeout());
+    }
+
+    /**
+     * Arma la configuración del pool. Los tiempos de espera se pueden ajustar en
+     * config.properties sin recompilar (observación 11 de las pruebas, red con latencia):
+     * <ul>
+     *   <li>{@code db.timeoutConexionMs}: espera máxima para obtener una conexión (por defecto 3000).</li>
+     *   <li>{@code db.keepaliveMs}: cada cuánto se prueba una conexión inactiva para que la red
+     *       no la cierre; 0 lo desactiva (por defecto). Mínimo 30000 si se activa.</li>
+     * </ul>
+     *
+     * @param config configuración con db.url, db.user y db.password.
+     * @return la configuración lista para crear el pool.
+     * @throws IllegalStateException si un tiempo no es un número válido.
+     */
+    static HikariConfig crearConfiguracion(AppConfig config) {
+        HikariConfig hc = new HikariConfig();
+        hc.setJdbcUrl(config.obtener("db.url"));
+        hc.setUsername(config.obtener("db.user"));
+        hc.setPassword(config.obtener("db.password"));
+        hc.setMaximumPoolSize(MAX_CONEXIONES);
+        hc.setMinimumIdle(1);
+        hc.setConnectionTimeout(leerMilisegundos(config, "db.timeoutConexionMs", TIMEOUT_POR_DEFECTO_MS, 250));
+        long keepalive = leerMilisegundos(config, "db.keepaliveMs", 0, 0);
+        if (keepalive > 0 && keepalive < 30_000) {
+            throw new IllegalStateException("db.keepaliveMs debe ser 0 o al menos 30000 ms");
+        }
+        hc.setKeepaliveTime(keepalive);
+        hc.setPoolName("sga-pool");
+        return hc;
+    }
+
+    private static long leerMilisegundos(AppConfig config, String clave, long defecto, long minimo) {
+        String texto = config.obtenerOpcional(clave, String.valueOf(defecto));
+        long valor;
+        try {
+            valor = Long.parseLong(texto);
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException(clave + " debe ser un número entero de milisegundos", e);
+        }
+        if (valor < minimo) {
+            throw new IllegalStateException(clave + " debe ser al menos " + minimo + " ms");
+        }
+        return valor;
     }
 
     /**

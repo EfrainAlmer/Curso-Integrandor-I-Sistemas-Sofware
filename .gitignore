@@ -6,3 +6,8 @@ logs/
 # IntelliJ IDEA
 .idea/
 *.iml
+
+# Resultados de JMeter (se regeneran)
+pruebas/carga/resultados.jtl
+pruebas/carga/reporte*/
+pruebas/carga/jmeter.log

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Configuración de logs SOLO para las pruebas (mvn test). Logback la usa en lugar de
+  logback.xml cuando está en el classpath de pruebas. Escribe únicamente en consola,
+  para que los eventos simulados de las pruebas no se mezclen con logs/sga.log
+  (observación 5 de las pruebas, Semana 13).
+-->
+<configuration>
+    <appender name="CONSOLA" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss} %-5level %logger{20} - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <logger name="com.zaxxer.hikari" level="WARN"/>
+
+    <root level="WARN">
+        <appender-ref ref="CONSOLA"/>
+    </root>
+</configuration>

@@ -13,6 +13,9 @@ Aplicación de escritorio en **Java 17 + Swing (FlatLaf)** con **SQL Server**, o
 2. **Configuración**: los datos de la libreta (DRE, UGEL, código modular) se ponen en `config.properties`
    con las claves `colegio.*` (vea el ejemplo). Copie `src/main/resources/config.example.properties` como `config.properties` y
    complete usuario y clave. Ese archivo **no se sube a Git**.
+   Si la red es lenta, `db.timeoutConexionMs` (espera para obtener conexión, por defecto 3000 ms) y
+   `db.keepaliveMs` (0 = desactivado; mínimo 30000) se ajustan ahí sin recompilar. Se recomienda red cableada
+   o una WiFi sin aislamiento de clientes entre los equipos y el servidor.
 3. **Ejecutar**: abra el proyecto Maven en NetBeans/IntelliJ y ejecute `pe.edu.pitagoras.sga.Main`.
    - Pruebas: `mvn test` · Javadoc: `mvn javadoc:javadoc` · JAR ejecutable: `mvn package`.
 
@@ -100,13 +103,15 @@ I (interfaces pequeñas por agregado), D (los services reciben interfaces por co
 
 ## 7. Pruebas
 
-`src/test/java`: 117 pruebas en 9 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
+`src/test/java`: 126 pruebas en 10 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
 `ConsultasTest`, `ReglaCalificativoTest`, `BCryptUtilTest`, `ValidacionesTest` y las de seguridad
-`InyeccionSqlTest` y `RespaldoRutaSeguraTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
+`InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
 SQL Server.
 
 - Cobertura: `mvn test` genera también el reporte de JaCoCo en `target/site/jacoco/index.html`
   (las vistas Swing se excluyen porque se prueban con los casos manuales del plan de pruebas).
+- Los registros de las pruebas van solo a consola (`src/test/resources/logback-test.xml`), no a `logs/sga.log`.
+- Carga: `pruebas/carga/` tiene el plan de Apache JMeter para 20 usuarios concurrentes (ver su README).
 
 ## 8. Manual de usuario
 
