@@ -103,7 +103,7 @@ I (interfaces pequeñas por agregado), D (los services reciben interfaces por co
 
 ## 7. Pruebas
 
-`src/test/java`: 126 pruebas en 10 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
+`src/test/java`: 129 pruebas en 10 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
 `ConsultasTest`, `ReglaCalificativoTest`, `BCryptUtilTest`, `ValidacionesTest` y las de seguridad
 `InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
 SQL Server.
@@ -112,6 +112,9 @@ SQL Server.
   (las vistas Swing se excluyen porque se prueban con los casos manuales del plan de pruebas).
 - Los registros de las pruebas van solo a consola (`src/test/resources/logback-test.xml`), no a `logs/sga.log`.
 - Carga: `pruebas/carga/` tiene el plan de Apache JMeter para 20 usuarios concurrentes (ver su README).
+- Análisis estático: con SonarQube en `http://localhost:9000` (por ejemplo `docker run -d --name sonarqube -p 127.0.0.1:9000:9000 sonarqube:community`),
+  ejecute `mvn clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.token=SU_TOKEN`.
+  La clave del proyecto y las exclusiones de cobertura están en el `pom.xml`.
 
 ## 8. Manual de usuario
 

@@ -12,7 +12,12 @@ public final class Validaciones {
 
     private static final Pattern DNI = Pattern.compile("\\d{8}");
     private static final Pattern USUARIO = Pattern.compile("[a-z0-9._]{4,30}");
-    private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+    /**
+     * Correo: una sola {@code @} y nada de espacios. El patrón no repite grupos ni tiene partes
+     * ambiguas, así que se evalúa en tiempo lineal (sin ReDoS, regla S5852) y sin recursión
+     * (regla S5998). La forma del dominio se revisa aparte en {@link #dominioValido(String)}.
+     */
+    private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+");
     private static final Pattern TELEFONO = Pattern.compile("[0-9 +\\-]{6,20}");
     private static final Pattern NOMBRE = Pattern.compile("[\\p{L} .'\\-]+");
 
@@ -60,10 +65,17 @@ public final class Validaciones {
     /** @return el correo limpio, o null si se dejó vacío. */
     public static String emailOpcional(String valor) {
         String limpio = StringUtils.trimToNull(valor);
-        if (limpio != null && (limpio.length() > 100 || !EMAIL.matcher(limpio).matches())) {
+        if (limpio != null && (limpio.length() > 100 || !EMAIL.matcher(limpio).matches()
+                || !dominioValido(limpio.substring(limpio.indexOf('@') + 1)))) {
             throw new BusinessException("El correo electrónico no es válido.");
         }
         return limpio;
+    }
+
+    /** Dominio con al menos un punto, sin puntos al inicio, al final ni seguidos. */
+    private static boolean dominioValido(String dominio) {
+        return dominio.contains(".") && !dominio.startsWith(".") && !dominio.endsWith(".")
+                && !dominio.contains("..");
     }
 
     /** @return el teléfono limpio, o null si se dejó vacío. */

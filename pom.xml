@@ -17,6 +17,12 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <exec.mainClass>pe.edu.pitagoras.sga.Main</exec.mainClass>
         <maven.compiler.release>17</maven.compiler.release>
+        <!-- SonarQube (semana 14). El token NO va aquí: se pasa con -Dsonar.token=... -->
+        <sonar.projectKey>sga</sonar.projectKey>
+        <sonar.projectName>SGA Pitagoras</sonar.projectName>
+        <sonar.host.url>http://localhost:9000</sonar.host.url>
+        <!-- Igual que JaCoCo: las vistas Swing se prueban con los casos manuales -->
+        <sonar.coverage.exclusions>**/view/**,**/Main.java</sonar.coverage.exclusions>
     </properties>
 
     <dependencies>

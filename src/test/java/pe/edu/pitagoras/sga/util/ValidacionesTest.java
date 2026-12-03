@@ -3,6 +3,7 @@ package pe.edu.pitagoras.sga.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.RepeatedTest;
@@ -38,6 +39,28 @@ class ValidacionesTest {
         assertNull(Validaciones.emailOpcional(" "));
         assertNull(Validaciones.telefonoOpcional(null));
         assertThrows(BusinessException.class, () -> Validaciones.emailOpcional("sin-arroba"));
+    }
+
+    @Test
+    void email_aceptaDominiosConVariosNiveles() {
+        assertEquals("docente@colegio.edu.pe", Validaciones.emailOpcional(" docente@colegio.edu.pe "));
+        assertEquals("juan.perez@gmail.com", Validaciones.emailOpcional("juan.perez@gmail.com"));
+    }
+
+    @Test
+    void email_rechazaPuntosMalUbicados() {
+        assertThrows(BusinessException.class, () -> Validaciones.emailOpcional("a@b..c"));
+        assertThrows(BusinessException.class, () -> Validaciones.emailOpcional("a@.b.c"));
+        assertThrows(BusinessException.class, () -> Validaciones.emailOpcional("a@b.c."));
+        assertThrows(BusinessException.class, () -> Validaciones.emailOpcional("a@b"));
+    }
+
+    @Test
+    void email_entradaMaliciosaNoBloquea() {
+        // 99 caracteres con muchos puntos y sin final válido: el patrón anterior retrocedía.
+        String ataque = "a@" + "b.".repeat(48) + "@";
+        assertTimeoutPreemptively(java.time.Duration.ofMillis(200),
+                () -> assertThrows(BusinessException.class, () -> Validaciones.emailOpcional(ataque)));
     }
 
     @RepeatedTest(20)
