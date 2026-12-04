@@ -80,6 +80,16 @@ class AuthServiceTest {
     }
 
     @Test
+    void usuarioInexistente_tardaComoUnoExistente() {
+        // PT-04: sin la verificación ficticia respondía en ~0 ms y delataba qué usuarios existen.
+        when(dao.buscarPorUsername("fantasma")).thenReturn(Optional.empty());
+        long inicio = System.nanoTime();
+        assertThrows(AuthException.class, () -> service.iniciarSesion("fantasma", CLAVE));
+        long ms = (System.nanoTime() - inicio) / 1_000_000;
+        assertTrue(ms >= 50, "Respondió en " + ms + " ms: no se calculó BCrypt");
+    }
+
+    @Test
     void cuentaDesactivada_lanzaAuthException() {
         when(dao.buscarPorUsername(USERNAME))
                 .thenReturn(Optional.of(usuario(Rol.DOCENTE, false, false, 0, null)));

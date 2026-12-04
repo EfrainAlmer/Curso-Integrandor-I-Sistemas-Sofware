@@ -20,4 +20,5 @@ GO
 -- Restaurar una copia reemplaza la base completa: requiere el rol de servidor dbcreator.
 -- Actívelo solo en el equipo de Dirección si van a restaurar desde la aplicación.
 -- USE master; ALTER SERVER ROLE dbcreator ADD MEMBER sga_app;
+-- Después de este script ejecute 04_endurecer_sga_app.sql (bitácora de solo inserción).
 GO

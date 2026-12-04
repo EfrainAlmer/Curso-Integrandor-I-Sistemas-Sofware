@@ -103,7 +103,7 @@ I (interfaces pequeñas por agregado), D (los services reciben interfaces por co
 
 ## 7. Pruebas
 
-`src/test/java`: 129 pruebas en 10 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
+`src/test/java`: 130 pruebas en 10 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
 `ConsultasTest`, `ReglaCalificativoTest`, `BCryptUtilTest`, `ValidacionesTest` y las de seguridad
 `InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
 SQL Server.
@@ -115,6 +115,8 @@ SQL Server.
 - Análisis estático: con SonarQube en `http://localhost:9000` (por ejemplo `docker run -d --name sonarqube -p 127.0.0.1:9000:9000 sonarqube:community`),
   ejecute `mvn clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.token=SU_TOKEN`.
   La clave del proyecto y las exclusiones de cobertura están en el `pom.xml`.
+- Seguridad: `pruebas/seguridad/` tiene las pruebas de penetración (PT-01 a PT-12) y sus resultados;
+  `database/04_endurecer_sga_app.sql` deja la bitácora de solo inserción y retira `dbcreator`.
 
 ## 8. Manual de usuario
 

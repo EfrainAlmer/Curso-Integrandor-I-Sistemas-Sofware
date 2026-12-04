@@ -37,6 +37,13 @@ public class AuthService {
     // Mismo mensaje para "usuario inexistente" y "clave incorrecta": no revela qué falló.
     private static final String MENSAJE_CREDENCIALES = "Usuario o contraseña incorrectos.";
 
+    /**
+     * Hash BCrypt de costo 12 de un texto sin uso. Con un usuario inexistente se verifica contra
+     * este hash para que la respuesta tarde lo mismo que con uno existente: así el tiempo no revela
+     * qué usuarios existen (prueba de penetración PT-04).
+     */
+    private static final String HASH_FICTICIO = "$2b$12$fMfpcMBvBGBXkzRpcQX54O5maRyb9Tvcru.c3u6XSHHoh268qkhOO";
+
     private final IUsuarioDAO usuarioDAO;
     private final Clock reloj;
 
@@ -60,6 +67,7 @@ public class AuthService {
 
         Optional<Usuario> encontrado = usuarioDAO.buscarPorUsername(usuarioLimpio);
         if (encontrado.isEmpty()) {
+            BCryptUtil.verificar(clave, HASH_FICTICIO); // iguala el tiempo de respuesta (PT-04)
             usuarioDAO.registrarAcceso(usuarioLimpio, FALLIDO);
             LOG.warn("Intento de acceso con un usuario inexistente");
             throw new AuthException(MENSAJE_CREDENCIALES);
