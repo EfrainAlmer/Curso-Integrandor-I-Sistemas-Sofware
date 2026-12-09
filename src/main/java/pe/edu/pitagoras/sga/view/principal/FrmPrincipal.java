@@ -27,11 +27,13 @@ import pe.edu.pitagoras.sga.view.apoderado.PnlAsistenciaApoderado;
 import pe.edu.pitagoras.sga.view.apoderado.PnlLibreta;
 import pe.edu.pitagoras.sga.view.apoderado.PnlNotasApoderado;
 import pe.edu.pitagoras.sga.view.auth.CambiarClaveDialog;
+import pe.edu.pitagoras.sga.view.auth.DialogoReingreso;
 import pe.edu.pitagoras.sga.view.auth.LoginFrame;
 import pe.edu.pitagoras.sga.view.comun.Mensajes;
 import pe.edu.pitagoras.sga.view.comun.PanelModulo;
 import pe.edu.pitagoras.sga.view.comun.Tarea;
 import pe.edu.pitagoras.sga.view.comun.Tema;
+import pe.edu.pitagoras.sga.view.comun.VigilanteInactividad;
 import pe.edu.pitagoras.sga.view.director.PnlAuditoriaRespaldo;
 import pe.edu.pitagoras.sga.view.director.PnlCargaAcademica;
 import pe.edu.pitagoras.sga.view.director.PnlConfigAcademica;
@@ -40,6 +42,7 @@ import pe.edu.pitagoras.sga.view.director.PnlInscripcion;
 import pe.edu.pitagoras.sga.view.director.PnlPeriodos;
 import pe.edu.pitagoras.sga.view.director.PnlReportes;
 import pe.edu.pitagoras.sga.view.director.PnlUsuarios;
+import pe.edu.pitagoras.sga.view.docente.ConCargaSeleccionable;
 import pe.edu.pitagoras.sga.view.docente.PnlMiCarga;
 import pe.edu.pitagoras.sga.view.docente.PnlRegistroAsistencia;
 import pe.edu.pitagoras.sga.view.docente.PnlRegistroNotas;
@@ -60,6 +63,7 @@ public class FrmPrincipal extends JFrame {
     private final Map<String, Supplier<PanelModulo>> fabricas = new LinkedHashMap<>();
     private final Map<String, PanelModulo> paneles = new LinkedHashMap<>();
     private String actual;
+    private transient VigilanteInactividad vigilante;
 
     public FrmPrincipal(Aplicacion app, Sesion sesion) {
         this.app = app;
@@ -73,6 +77,7 @@ public class FrmPrincipal extends JFrame {
             @Override
             public void windowClosing(WindowEvent e) {
                 if (puedeSalirDelModulo()) {
+                    vigilante.detener();
                     dispose();
                     System.exit(0);
                 }
@@ -87,6 +92,32 @@ public class FrmPrincipal extends JFrame {
 
         registrarModulos();
         abrir(fabricas.keySet().iterator().next());
+        vigilante = new VigilanteInactividad(app.minutosInactividad(), this::bloquearPorInactividad);
+        vigilante.iniciar();
+    }
+
+    /**
+     * PT-11: oculta el contenido y pide la contraseña de nuevo. Al desbloquear, el usuario sigue
+     * donde estaba, con sus cambios sin guardar; si elige salir, vuelve al inicio de sesión.
+     */
+    private void bloquearPorInactividad() {
+        vigilante.pausar();
+        contenedor.setVisible(false);
+        menu.setVisible(false);
+        org.slf4j.LoggerFactory.getLogger(FrmPrincipal.class)
+                .info("Sesión bloqueada por inactividad: usuario={}", sesion.getUsername());
+        DialogoReingreso dialogo = new DialogoReingreso(this, app.authController(), sesion.getUsername(),
+                app.minutosInactividad());
+        dialogo.setVisible(true);
+        if (dialogo.isDesbloqueado()) {
+            contenedor.setVisible(true);
+            menu.setVisible(true);
+            vigilante.reanudar();
+        } else {
+            vigilante.detener();
+            dispose();
+            new LoginFrame(app).setVisible(true);
+        }
     }
 
     private void registrarModulos() {
@@ -104,7 +135,7 @@ public class FrmPrincipal extends JFrame {
             }
             case DOCENTE -> {
                 DocenteController c = app.docenteController(sesion);
-                modulo("Mi carga académica", () -> new PnlMiCarga(c));
+                modulo("Mi carga académica", () -> new PnlMiCarga(c, this::abrirConCarga));
                 modulo("Calificaciones", () -> new PnlRegistroNotas(c));
                 modulo("Asistencia", () -> new PnlRegistroAsistencia(c));
                 modulo("Reportes", () -> new PnlReportesDocente(c));
@@ -141,6 +172,14 @@ public class FrmPrincipal extends JFrame {
         items.forEach((n, item) -> item.setActivo(n.equals(nombre)));
         tarjetas.show(contenedor, nombre);
         panel.mostrar();
+    }
+
+    /** Abre Asistencia o Calificaciones con la sección elegida en Mi carga académica. */
+    private void abrirConCarga(String nombre, pe.edu.pitagoras.sga.model.academico.CargaAcademica carga) {
+        abrir(nombre);
+        if (nombre.equals(actual) && paneles.get(nombre) instanceof ConCargaSeleccionable destino) {
+            destino.seleccionarCarga(carga);
+        }
     }
 
     /** Alerta de cambios sin guardar (RF13) antes de cambiar de módulo o salir. */
@@ -220,6 +259,7 @@ public class FrmPrincipal extends JFrame {
 
     private void cerrarSesion() {
         if (puedeSalirDelModulo() && Mensajes.confirmar(this, "¿Desea cerrar la sesión?")) {
+            vigilante.detener();
             dispose();
             new LoginFrame(app).setVisible(true);
         }

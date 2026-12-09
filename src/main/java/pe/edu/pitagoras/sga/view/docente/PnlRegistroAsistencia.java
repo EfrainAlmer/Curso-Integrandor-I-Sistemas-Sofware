@@ -27,6 +27,7 @@ import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import pe.edu.pitagoras.sga.controller.DocenteController;
 import pe.edu.pitagoras.sga.model.academico.CargaAcademica;
+import pe.edu.pitagoras.sga.model.academico.Periodo;
 import pe.edu.pitagoras.sga.model.evaluacion.EstadoAsistencia;
 import pe.edu.pitagoras.sga.model.evaluacion.FilaAsistencia;
 import pe.edu.pitagoras.sga.view.comun.Fechas;
@@ -39,8 +40,10 @@ import pe.edu.pitagoras.sga.view.comun.Tema;
 /**
  * RF12: asistencia diaria por sección (asistió, falta, tardanza y falta justificada) con guardado
  * en lote. La falta justificada se marca con la casilla "Justificada" y conserva el estado Falta.
+ * Si la fecha cae en un bimestre cerrado (RF07), es futura o está fuera de los bimestres, la lista
+ * se muestra en solo lectura, igual que en Calificaciones.
  */
-public class PnlRegistroAsistencia extends PanelModulo {
+public class PnlRegistroAsistencia extends PanelModulo implements ConCargaSeleccionable {
 
     /** Estados del combo; la justificación va aparte, en la casilla. */
     private static final EstadoAsistencia[] ESTADOS = {EstadoAsistencia.ASISTIO, EstadoAsistencia.FALTA,
@@ -54,6 +57,11 @@ public class PnlRegistroAsistencia extends PanelModulo {
     private final JLabel lblResumen = new JLabel(" ");
     private final JLabel lblRegistro = new JLabel(" ");
     private final JButton btnGuardar = Tema.botonPrimario("Guardar asistencia");
+    private final JButton btnTodos = Tema.botonSecundario("Marcar todos presentes");
+    private transient List<Periodo> periodos = List.of();
+    private boolean soloLectura;
+    private boolean listo;
+    private CargaAcademica pendiente;
     private boolean cargando;
     private CargaAcademica cargaMostrada;
     private LocalDate fechaMostrada;
@@ -61,7 +69,6 @@ public class PnlRegistroAsistencia extends PanelModulo {
     public PnlRegistroAsistencia(DocenteController controller) {
         super("Registro de asistencia", "Guardado en lote por sección y fecha");
         this.controller = controller;
-        JButton btnTodos = Tema.botonSecundario("Marcar todos presentes");
         spFecha.setPreferredSize(new Dimension(150, 36));
 
         JPanel filtros = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -122,11 +129,34 @@ public class PnlRegistroAsistencia extends PanelModulo {
             return;
         }
         cargando = true;
-        Tarea.ejecutar(this, controller::misCargas, cargas -> {
+        Tarea.ejecutar(this, () -> new Object[]{controller.misCargas(), controller.periodos()}, datos -> {
+            @SuppressWarnings("unchecked")
+            List<CargaAcademica> cargas = (List<CargaAcademica>) datos[0];
+            @SuppressWarnings("unchecked")
+            List<Periodo> lista = (List<Periodo>) datos[1];
+            periodos = lista;
             selector.setCargas(cargas);
+            if (pendiente != null) {
+                selector.seleccionar(pendiente);
+                pendiente = null;
+            }
+            listo = true;
             cargando = false;
             cargar();
         });
+    }
+
+    @Override
+    public void seleccionarCarga(CargaAcademica carga) {
+        if (!listo) {
+            pendiente = carga;
+            return;
+        }
+        if (carga == null || carga.equals(selector.getCarga())) {
+            return;
+        }
+        selector.seleccionar(carga);
+        cambiarFiltro();
     }
 
     @Override
@@ -159,15 +189,44 @@ public class PnlRegistroAsistencia extends PanelModulo {
             fechaMostrada = fecha;
             modelo.cargar(filas);
             boolean registrada = filas.stream().anyMatch(FilaAsistencia::isRegistrada);
+            String bloqueo = motivoSoloLectura(fecha);
+            soloLectura = bloqueo != null;
+            btnGuardar.setEnabled(!soloLectura);
+            btnTodos.setEnabled(!soloLectura);
             lblRegistro.setOpaque(true);
             lblRegistro.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
-            lblRegistro.setText(registrada
-                    ? "Lista ya registrada para el " + fecha.format(Fechas.DIA_SEMANA) + ". Los cambios quedan en la bitácora."
-                    : "Lista sin registrar para el " + fecha.format(Fechas.DIA_SEMANA) + ".");
-            lblRegistro.setBackground(registrada ? Tema.EXITO_SUAVE : Tema.INFO_SUAVE);
-            lblRegistro.setForeground(registrada ? Tema.EXITO : Tema.INFO);
+            if (soloLectura) {
+                lblRegistro.setText(bloqueo);
+                lblRegistro.setBackground(Tema.ALERTA_SUAVE);
+                lblRegistro.setForeground(Tema.ALERTA);
+            } else {
+                lblRegistro.setText(registrada
+                        ? "Lista ya registrada para el " + fecha.format(Fechas.DIA_SEMANA) + ". Los cambios quedan en la bitácora."
+                        : "Lista sin registrar para el " + fecha.format(Fechas.DIA_SEMANA) + ".");
+                lblRegistro.setBackground(registrada ? Tema.EXITO_SUAVE : Tema.INFO_SUAVE);
+                lblRegistro.setForeground(registrada ? Tema.EXITO : Tema.INFO);
+            }
             actualizarResumen();
         });
+    }
+
+    /**
+     * @return por qué la lista de esa fecha no se puede modificar, o null si se puede (observación 8
+     *         de la Tabla 22: antes el aviso aparecía recién al guardar).
+     */
+    String motivoSoloLectura(LocalDate fecha) {
+        return motivoSoloLectura(fecha, periodos, LocalDate.now());
+    }
+
+    static String motivoSoloLectura(LocalDate fecha, List<Periodo> periodos, LocalDate hoy) {
+        if (fecha.isAfter(hoy)) {
+            return "Fecha futura: la asistencia se registra el mismo día o después. Solo lectura.";
+        }
+        Periodo p = periodos.stream().filter(x -> x.contiene(fecha)).findFirst().orElse(null);
+        if (p == null) {
+            return "La fecha está fuera de los bimestres del año escolar. Solo lectura.";
+        }
+        return p.cerrado() ? "El " + p.etiqueta() + " está cerrado: asistencia en solo lectura." : null;
     }
 
     private void actualizarResumen() {
@@ -243,7 +302,7 @@ public class PnlRegistroAsistencia extends PanelModulo {
 
         @Override
         public boolean isCellEditable(int f, int c) {
-            return c == 1 || c == 3 || (c == 2 && esFalta(filas.get(f).getEstado()));
+            return !soloLectura && (c == 1 || c == 3 || (c == 2 && esFalta(filas.get(f).getEstado())));
         }
 
         @Override
@@ -293,7 +352,7 @@ public class PnlRegistroAsistencia extends PanelModulo {
         @Override
         public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean foco, int f, int c) {
             render.setSelected(Boolean.TRUE.equals(v));
-            render.setEnabled(esFalta(modelo.filas.get(t.convertRowIndexToModel(f)).getEstado()));
+            render.setEnabled(!soloLectura && esFalta(modelo.filas.get(t.convertRowIndexToModel(f)).getEstado()));
             render.setBackground(sel ? t.getSelectionBackground() : t.getBackground());
             return render;
         }

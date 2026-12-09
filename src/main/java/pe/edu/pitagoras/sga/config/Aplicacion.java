@@ -50,6 +50,7 @@ public final class Aplicacion {
     private final AcademicoService academicoService;
     private final ReporteService reporteService;
     private final AuditoriaService auditoriaService;
+    private final int minutosInactividad;
 
     public Aplicacion(AppConfig config) {
         Clock reloj = Clock.systemDefaultZone();
@@ -80,6 +81,31 @@ public final class Aplicacion {
         this.academicoService = new AcademicoService(estructura, cargas, periodos, notas, asistencia, cuentas);
         this.auditoriaService = new AuditoriaService(new AuditoriaDAOImpl(), new RespaldoDAOImpl(),
                 config.obtenerOpcional("backup.carpeta", ""));
+        this.minutosInactividad = leerMinutosInactividad(config);
+    }
+
+    /**
+     * Minutos sin actividad antes de bloquear la pantalla (PT-11). Clave sesion.inactividadMin de
+     * config.properties: 10 por defecto, 0 para desactivar, máximo 120.
+     *
+     * @throws IllegalStateException si el valor no es un entero entre 0 y 120.
+     */
+    static int leerMinutosInactividad(AppConfig config) {
+        String valor = config.obtenerOpcional("sesion.inactividadMin", "10").trim();
+        try {
+            int minutos = Integer.parseInt(valor);
+            if (minutos >= 0 && minutos <= 120) {
+                return minutos;
+            }
+        } catch (NumberFormatException e) {
+            // se informa abajo con el mismo mensaje
+        }
+        throw new IllegalStateException("sesion.inactividadMin debe ser un entero entre 0 y 120: " + valor);
+    }
+
+    /** @return minutos de inactividad antes de bloquear la pantalla (0 = desactivado). */
+    public int minutosInactividad() {
+        return minutosInactividad;
     }
 
     public AuthController authController() {

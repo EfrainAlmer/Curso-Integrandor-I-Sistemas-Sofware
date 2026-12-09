@@ -1,10 +1,13 @@
 package pe.edu.pitagoras.sga.view.docente;
 
 import java.awt.BorderLayout;
+import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
@@ -18,7 +21,10 @@ import pe.edu.pitagoras.sga.view.comun.Tarea;
 import pe.edu.pitagoras.sga.view.comun.Tarjeta;
 import pe.edu.pitagoras.sga.view.comun.Tema;
 
-/** RF11: áreas y secciones asignadas al docente y la lista de alumnos de cada una. */
+/**
+ * RF11: áreas y secciones asignadas al docente y la lista de alumnos de cada una. Desde aquí se
+ * puede ir directo a registrar calificaciones o asistencia de la sección elegida.
+ */
 public class PnlMiCarga extends PanelModulo {
 
     private final transient DocenteController controller;
@@ -33,8 +39,17 @@ public class PnlMiCarga extends PanelModulo {
     private final JTable tablaCargas = new JTable(modeloCargas);
     private final JLabel lblAlumnos = Tema.seccion("Alumnos");
     private final Map<Integer, List<Alumno>> alumnosPorSeccion = new LinkedHashMap<>();
+    private final JButton btnAsistencia = Tema.botonPrimario("Registrar asistencia");
+    private final JButton btnNotas = Tema.botonSecundario("Registrar calificaciones");
 
     public PnlMiCarga(DocenteController controller) {
+        this(controller, (modulo, carga) -> { });
+    }
+
+    /**
+     * @param irA abre el módulo indicado ("Asistencia" o "Calificaciones") con la carga elegida.
+     */
+    public PnlMiCarga(DocenteController controller, BiConsumer<String, CargaAcademica> irA) {
         super("Mi carga académica", "Áreas y secciones asignadas para el año escolar 2026 (RF11)");
         this.controller = controller;
 
@@ -54,6 +69,15 @@ public class PnlMiCarga extends PanelModulo {
         cardCargas.setLayout(new BorderLayout(0, 10));
         cardCargas.add(Tema.seccion("Secciones y áreas asignadas"), BorderLayout.NORTH);
         cardCargas.add(Tema.tabla(tablaCargas), BorderLayout.CENTER);
+        JPanel accesos = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        accesos.setOpaque(false);
+        accesos.add(btnAsistencia);
+        accesos.add(btnNotas);
+        cardCargas.add(accesos, BorderLayout.SOUTH);
+        btnAsistencia.setEnabled(false);
+        btnNotas.setEnabled(false);
+        btnAsistencia.addActionListener(e -> irA.accept("Asistencia", cargaSeleccionada()));
+        btnNotas.addActionListener(e -> irA.accept("Calificaciones", cargaSeleccionada()));
 
         JTable tablaAlumnos = new JTable(modeloAlumnos);
         Tarjeta cardAlumnos = new Tarjeta();
@@ -101,13 +125,19 @@ public class PnlMiCarga extends PanelModulo {
         });
     }
 
-    private void mostrarAlumnos() {
+    private CargaAcademica cargaSeleccionada() {
         int fila = tablaCargas.getSelectedRow();
-        if (fila < 0) {
+        return fila < 0 ? null : modeloCargas.getFila(tablaCargas.convertRowIndexToModel(fila));
+    }
+
+    private void mostrarAlumnos() {
+        CargaAcademica c = cargaSeleccionada();
+        btnAsistencia.setEnabled(c != null);
+        btnNotas.setEnabled(c != null);
+        if (c == null) {
             modeloAlumnos.setFilas(List.of());
             return;
         }
-        CargaAcademica c = modeloCargas.getFila(tablaCargas.convertRowIndexToModel(fila));
         List<Alumno> alumnos = alumnosPorSeccion.getOrDefault(c.seccion().seccionId(), List.of());
         lblAlumnos.setText("Alumnos de " + c.seccion().etiqueta() + " (" + alumnos.size() + ")");
         modeloAlumnos.setFilas(alumnos);

@@ -38,7 +38,7 @@ public class PnlAuditoriaRespaldo extends PanelModulo {
             .columna("Usuario", EventoAuditoria::usuario)
             .columna("Acción", String.class, EventoAuditoria::accion)
             .columna("Tabla", EventoAuditoria::tabla)
-            .columna("Registro", EventoAuditoria::clave)
+            .columna("Registro afectado", EventoAuditoria::clave)
             .columna("Valor anterior", e -> e.valorAnterior() == null ? "-" : e.valorAnterior())
             .columna("Valor nuevo", EventoAuditoria::valorNuevo);
     private final ModeloTabla<CopiaSeguridad> modeloCopias = new ModeloTabla<CopiaSeguridad>()
@@ -70,7 +70,9 @@ public class PnlAuditoriaRespaldo extends PanelModulo {
         JTable tablaEventos = new JTable(modeloEventos);
         tablaEventos.getColumnModel().getColumn(2).setCellRenderer(new RenderInsignia(true));
         tablaEventos.getColumnModel().getColumn(2).setPreferredWidth(150);
-        tablaEventos.getColumnModel().getColumn(4).setPreferredWidth(220);
+        tablaEventos.getColumnModel().getColumn(0).setPreferredWidth(170); // fecha y hora completas (obs. 9)
+        tablaEventos.getColumnModel().getColumn(0).setMinWidth(150);
+        tablaEventos.getColumnModel().getColumn(4).setPreferredWidth(340);
         tablaEventos.getColumnModel().getColumn(6).setPreferredWidth(220);
         JPanel bitacora = new JPanel(new BorderLayout(0, 12));
         bitacora.setOpaque(false);

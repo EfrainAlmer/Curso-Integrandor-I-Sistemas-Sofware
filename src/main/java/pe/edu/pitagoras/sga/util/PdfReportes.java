@@ -312,8 +312,8 @@ public final class PdfReportes {
                 titulos[i + 2] = cursos.get(i).nombre();
             }
             int k = cursos.size() + 2;
-            anchos[k] = 0.9f;
-            titulos[k] = "Faltas";
+            anchos[k] = 1.3f;
+            titulos[k] = "Faltas (incl. justif.)"; // igual criterio que el Excel separado (obs. 10)
             anchos[k + 1] = 0.9f;
             titulos[k + 1] = "Tard.";
             anchos[k + 2] = 1f;

@@ -103,9 +103,9 @@ I (interfaces pequeñas por agregado), D (los services reciben interfaces por co
 
 ## 7. Pruebas
 
-`src/test/java`: 130 pruebas en 10 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
+`src/test/java`: 145 pruebas en 13 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
 `ConsultasTest`, `ReglaCalificativoTest`, `BCryptUtilTest`, `ValidacionesTest` y las de seguridad
-`InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
+`InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`, `InactividadConfigTest`, `AuditoriaDescripcionTest` y `AsistenciaSoloLecturaTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
 SQL Server.
 
 - Cobertura: `mvn test` genera también el reporte de JaCoCo en `target/site/jacoco/index.html`
@@ -117,6 +117,10 @@ SQL Server.
   La clave del proyecto y las exclusiones de cobertura están en el `pom.xml`.
 - Seguridad: `pruebas/seguridad/` tiene las pruebas de penetración (PT-01 a PT-12) y sus resultados;
   `database/04_endurecer_sga_app.sql` deja la bitácora de solo inserción y retira `dbcreator`.
+- Monitoreo y mantenimiento (semanas 16 y 17): `database/05_monitoreo_sga.ps1` revisa el servidor (servicio, tiempo de
+  respuesta, espacio, último respaldo, intentos fallidos y cuentas bloqueadas), copia la bitácora fuera de la base y deja
+  una alerta en el Visor de eventos; `database/06_programar_tareas.ps1` programa el respaldo diario verificado, el
+  monitoreo cada hora y la revisión de integridad semanal en el Programador de tareas de Windows.
 
 ## 8. Manual de usuario
 

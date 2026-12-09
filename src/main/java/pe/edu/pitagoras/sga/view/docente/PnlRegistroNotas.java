@@ -33,7 +33,7 @@ import pe.edu.pitagoras.sga.view.comun.Tema;
  * se calcula al momento y se avisa de los cambios sin guardar. Si el bimestre está cerrado (RF07)
  * la grilla queda en solo lectura.
  */
-public class PnlRegistroNotas extends PanelModulo {
+public class PnlRegistroNotas extends PanelModulo implements ConCargaSeleccionable {
 
     private final transient DocenteController controller;
     private final JComboBox<Periodo> cboPeriodo = Combos.nuevo();
@@ -49,6 +49,8 @@ public class PnlRegistroNotas extends PanelModulo {
     private boolean cargando;
     private CargaAcademica cargaMostrada;
     private Periodo periodoMostrado;
+    private boolean listo;
+    private CargaAcademica pendiente;
 
     public PnlRegistroNotas(DocenteController controller) {
         super("Registro de calificaciones", "Un calificativo (AD, A, B, C) por estudiante, competencia y periodo");
@@ -129,9 +131,27 @@ public class PnlRegistroNotas extends PanelModulo {
                     Combos.llenar(cboPeriodo, periodos);
                     cboPeriodo.setSelectedItem(datos[2]);
                     selector.setCargas(cargas);
+                    if (pendiente != null) {
+                        selector.seleccionar(pendiente);
+                        pendiente = null;
+                    }
+                    listo = true;
                     cargando = false;
                     cargar();
                 });
+    }
+
+    @Override
+    public void seleccionarCarga(CargaAcademica carga) {
+        if (!listo) {
+            pendiente = carga;
+            return;
+        }
+        if (carga == null || carga.equals(selector.getCarga())) {
+            return;
+        }
+        selector.seleccionar(carga);
+        cambiarFiltro();
     }
 
     @Override
