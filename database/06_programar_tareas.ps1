@@ -5,6 +5,7 @@
    SGA - Respaldo diario     todos los días 19:00      03_respaldo_diario.bat
    SGA - Monitoreo           cada hora de 07:00 a 19:00 05_monitoreo_sga.ps1
    SGA - Integridad semanal  domingos 20:00            05_monitoreo_sga.ps1 -Integridad
+   SGA - Prueba de restauración  cada 13 semanas, domingo 21:00  08_prueba_restauracion.ps1
  Ejecutar UNA VEZ en el servidor, en PowerShell como administrador:
    powershell -ExecutionPolicy Bypass -File 06_programar_tareas.ps1
  Pide la contraseña de la cuenta de Windows que ejecutará las tareas (debe tener acceso a
@@ -46,6 +47,11 @@ $integridad = New-ScheduledTaskAction -Execute "powershell.exe" `
     -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$RutaScripts\05_monitoreo_sga.ps1`" -Carpeta `"$CarpetaMonitoreo`" -Integridad"
 Programar "SGA - Integridad semanal" "DBCC CHECKDB y monitoreo completo (Plan de Mantenimiento)" $integridad `
     (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At "20:00")
+
+$prueba = New-ScheduledTaskAction -Execute "powershell.exe" `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$RutaScripts\08_prueba_restauracion.ps1`" -CarpetaRespaldos `"$CarpetaRespaldos`""
+Programar "SGA - Prueba de restauración" "Restaura la última copia en una base de prueba (trimestral, Plan de Mantenimiento)" $prueba `
+    (New-ScheduledTaskTrigger -Weekly -WeeksInterval 13 -DaysOfWeek Sunday -At "21:00")
 
 Get-ScheduledTask -TaskName "SGA - *" | Select-Object TaskName, State,
     @{n = 'Próxima ejecución'; e = { (Get-ScheduledTaskInfo $_).NextRunTime } } | Format-Table -AutoSize

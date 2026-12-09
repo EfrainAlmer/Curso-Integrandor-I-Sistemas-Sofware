@@ -8,11 +8,13 @@ import java.awt.Font;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -59,6 +61,7 @@ public class FrmPrincipal extends JFrame {
     private final CardLayout tarjetas = new CardLayout();
     private final JPanel contenedor = new JPanel(tarjetas);
     private final JPanel menu = new JPanel();
+    private final JPanel avisos = new JPanel();
     private final Map<String, ItemMenu> items = new LinkedHashMap<>();
     private final Map<String, Supplier<PanelModulo>> fabricas = new LinkedHashMap<>();
     private final Map<String, PanelModulo> paneles = new LinkedHashMap<>();
@@ -87,13 +90,49 @@ public class FrmPrincipal extends JFrame {
         setLayout(new BorderLayout());
         add(crearBarraLateral(), BorderLayout.WEST);
         contenedor.setBackground(Tema.FONDO);
-        add(contenedor, BorderLayout.CENTER);
+        JPanel centro = new JPanel(new BorderLayout());
+        avisos.setLayout(new BoxLayout(avisos, BoxLayout.Y_AXIS));
+        avisos.setBackground(Tema.FONDO);
+        centro.add(avisos, BorderLayout.NORTH);
+        centro.add(contenedor, BorderLayout.CENTER);
+        add(centro, BorderLayout.CENTER);
         add(crearBarraEstado(), BorderLayout.SOUTH);
 
         registrarModulos();
         abrir(fabricas.keySet().iterator().next());
         vigilante = new VigilanteInactividad(app.minutosInactividad(), this::bloquearPorInactividad);
         vigilante.iniciar();
+        if (sesion.getRol() == Rol.DIRECTOR) {
+            Tarea.ejecutar(this, () -> app.directorController(sesion).alertasOperacion(), this::mostrarAvisos);
+        }
+    }
+
+    /**
+     * Notificación activa del Plan de Monitoreo: si el monitoreo del servidor detectó un
+     * problema, dejó de ejecutarse o falta la prueba de restauración, el director lo ve
+     * apenas inicia sesión, sin tener que abrir el Visor de eventos del servidor.
+     */
+    private void mostrarAvisos(List<String> mensajes) {
+        for (String mensaje : mensajes) {
+            JPanel fila = new JPanel(new BorderLayout(8, 0));
+            fila.setBackground(Tema.ALERTA_SUAVE);
+            fila.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, Tema.BORDE),
+                    BorderFactory.createEmptyBorder(2, 8, 2, 8)));
+            fila.add(Tema.aviso("<html><div style='width:760px'><b>Servidor:</b> " + mensaje + "</div></html>", Tema.ALERTA_SUAVE, Tema.ALERTA),
+                    BorderLayout.CENTER);
+            JButton cerrar = Tema.botonSecundario("Entendido");
+            cerrar.addActionListener(e -> {
+                avisos.remove(fila);
+                avisos.revalidate();
+                avisos.repaint();
+            });
+            fila.add(cerrar, BorderLayout.EAST);
+            fila.setMaximumSize(new Dimension(Integer.MAX_VALUE, fila.getPreferredSize().height));
+            avisos.add(fila);
+        }
+        avisos.revalidate();
+        avisos.repaint();
     }
 
     /**
@@ -104,6 +143,7 @@ public class FrmPrincipal extends JFrame {
         vigilante.pausar();
         contenedor.setVisible(false);
         menu.setVisible(false);
+        avisos.setVisible(false);
         org.slf4j.LoggerFactory.getLogger(FrmPrincipal.class)
                 .info("Sesión bloqueada por inactividad: usuario={}", sesion.getUsername());
         DialogoReingreso dialogo = new DialogoReingreso(this, app.authController(), sesion.getUsername(),
@@ -112,6 +152,7 @@ public class FrmPrincipal extends JFrame {
         if (dialogo.isDesbloqueado()) {
             contenedor.setVisible(true);
             menu.setVisible(true);
+            avisos.setVisible(true);
             vigilante.reanudar();
         } else {
             vigilante.detener();

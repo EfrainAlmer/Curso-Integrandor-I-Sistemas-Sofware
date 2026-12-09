@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -17,6 +18,7 @@ import pe.edu.pitagoras.sga.dao.support.JdbcSupport;
 import pe.edu.pitagoras.sga.exception.AccesoDatosException;
 import pe.edu.pitagoras.sga.exception.BusinessException;
 import pe.edu.pitagoras.sga.model.gestion.CopiaSeguridad;
+import pe.edu.pitagoras.sga.model.gestion.EstadoOperacion;
 
 /**
  * Copias de seguridad con BACKUP/RESTORE DATABASE de SQL Server (RF10). El archivo .bak
@@ -36,6 +38,14 @@ public class RespaldoDAOImpl extends JdbcSupport implements IRespaldoDAO {
                 + "JOIN Usuario u ON u.UsuarioId = c.UsuarioId ORDER BY c.Fecha DESC", ps -> { },
                 rs -> new CopiaSeguridad(rs.getInt("CopiaId"), texto(rs, "Ruta"), fechaHora(rs, "Fecha"),
                         texto(rs, "Username"), texto(rs, "Estado")), "No se pudo listar las copias de seguridad");
+    }
+
+    @Override
+    public Optional<EstadoOperacion> ultimoEstado(String tipo) {
+        return consultarUno("SELECT TOP 1 FechaHora, Tipo, Estado, Resumen FROM EstadoOperacion "
+                + "WHERE Tipo = ? ORDER BY FechaHora DESC, EstadoId DESC", ps -> ps.setString(1, tipo),
+                rs -> new EstadoOperacion(fechaHora(rs, "FechaHora"), texto(rs, "Tipo"), texto(rs, "Estado"),
+                        texto(rs, "Resumen")), "No se pudo consultar el estado del servidor");
     }
 
     @Override

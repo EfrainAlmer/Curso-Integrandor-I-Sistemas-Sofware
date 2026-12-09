@@ -103,9 +103,9 @@ I (interfaces pequeñas por agregado), D (los services reciben interfaces por co
 
 ## 7. Pruebas
 
-`src/test/java`: 145 pruebas en 13 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
+`src/test/java`: 155 pruebas en 14 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
 `ConsultasTest`, `ReglaCalificativoTest`, `BCryptUtilTest`, `ValidacionesTest` y las de seguridad
-`InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`, `InactividadConfigTest`, `AuditoriaDescripcionTest` y `AsistenciaSoloLecturaTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
+`InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`, `InactividadConfigTest`, `AuditoriaDescripcionTest`, `AsistenciaSoloLecturaTest` y `AlertasOperacionTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
 SQL Server.
 
 - Cobertura: `mvn test` genera también el reporte de JaCoCo en `target/site/jacoco/index.html`
@@ -120,7 +120,10 @@ SQL Server.
 - Monitoreo y mantenimiento (semanas 16 y 17): `database/05_monitoreo_sga.ps1` revisa el servidor (servicio, tiempo de
   respuesta, espacio, último respaldo, intentos fallidos y cuentas bloqueadas), copia la bitácora fuera de la base y deja
   una alerta en el Visor de eventos; `database/06_programar_tareas.ps1` programa el respaldo diario verificado, el
-  monitoreo cada hora y la revisión de integridad semanal en el Programador de tareas de Windows.
+  monitoreo cada hora, la revisión de integridad semanal y la prueba de restauración trimestral en el Programador de
+  tareas de Windows. `database/08_prueba_restauracion.ps1` restaura la última copia en una base de prueba, la verifica y
+  mide el tiempo de recuperación. Ambos scripts guardan su resultado en la tabla `EstadoOperacion`
+  (`database/07_estado_operacion.sql`) y el SGA muestra los avisos al director al iniciar sesión.
 
 ## 8. Manual de usuario
 

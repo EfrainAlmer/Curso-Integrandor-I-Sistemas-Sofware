@@ -215,4 +215,9 @@ public class DirectorController {
     public void restaurar(CopiaSeguridad copia) {
         auditoriaService.restaurar(sesion, copia);
     }
+
+    /** Avisos del monitoreo y de la prueba de restauración (notificación activa). */
+    public List<String> alertasOperacion() {
+        return auditoriaService.alertasOperacion(sesion);
+    }
 }

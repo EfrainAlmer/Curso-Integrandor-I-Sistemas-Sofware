@@ -7,6 +7,8 @@
    - la copia de la bitácora:  <Carpeta>\bitacora\Auditoria_AAAAMM.csv e IntentoAcceso_AAAAMM.csv
      (una restauración ya no puede borrar la historia: observación 6 de la Tabla 22)
    - una alerta en el Visor de eventos (Aplicación, origen SGA_Monitoreo) si algo falla.
+   - el estado general en la tabla EstadoOperacion (script 07): el SGA lo muestra al
+     director al iniciar sesión (notificación activa).
  Código de salida: 0 = todo OK, 1 = alerta, 2 = crítico.
 
  Uso (PowerShell como administrador, con una cuenta de Windows con acceso a SQL Server):
@@ -54,6 +56,19 @@ function Consultar([string]$sql) {
         $tabla = New-Object System.Data.DataTable
         $tabla.Load($cmd.ExecuteReader())
         return , $tabla
+    } finally {
+        $cn.Dispose()
+    }
+}
+
+function Ejecutar([string]$sql, [hashtable]$parametros) {
+    $cn = New-Object System.Data.SqlClient.SqlConnection $cadena
+    try {
+        $cn.Open()
+        $cmd = $cn.CreateCommand()
+        $cmd.CommandText = $sql
+        foreach ($k in $parametros.Keys) { $null = $cmd.Parameters.AddWithValue($k, $parametros[$k]) }
+        return $cmd.ExecuteNonQuery()
     } finally {
         $cn.Dispose()
     }
@@ -180,6 +195,20 @@ if ($peor -ne "OK") {
     & eventcreate /T $tipo /ID 501 /L APPLICATION /SO SGA_Monitoreo /D $mensaje 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "No se pudo escribir la alerta en el Visor de eventos: ejecute PowerShell como administrador."
+    }
+}
+# Notificación activa: el SGA muestra este estado al director al iniciar sesión
+if ($conectado) {
+    $resumen = if ($peor -eq "OK") { "Todos los indicadores dentro de su umbral." } else {
+        $fuera = @($resultados | Where-Object { $_.Estado -ne "OK" })
+        "$($fuera.Count) indicador(es) fuera de umbral; el primero: $($fuera[0].Indicador) = $($fuera[0].Valor)." }
+    try {
+        $null = Ejecutar ("INSERT INTO dbo.EstadoOperacion (Equipo, Tipo, Estado, Resumen) " +
+            "VALUES (@equipo, 'MONITOREO', @estado, @resumen); " +
+            "DELETE FROM dbo.EstadoOperacion WHERE FechaHora < DATEADD(DAY, -365, SYSDATETIME());") `
+            @{ '@equipo' = $env:COMPUTERNAME; '@estado' = $peor; '@resumen' = $resumen }
+    } catch {
+        Write-Warning "No se pudo registrar el estado en EstadoOperacion (¿se ejecutó 07_estado_operacion.sql?): $($_.Exception.Message)"
     }
 }
 # Reportes de más de 90 días se eliminan (el histórico CSV se conserva)
