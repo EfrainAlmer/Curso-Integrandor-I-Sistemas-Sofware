@@ -9,6 +9,7 @@
    - una alerta en el Visor de eventos (Aplicación, origen SGA_Monitoreo) si algo falla.
    - el estado general en la tabla EstadoOperacion (script 07): el SGA lo muestra al
      director al iniciar sesión (notificación activa).
+   - un panel dashboard.html con la tendencia de los últimos 30 días (se abre en el navegador).
  Código de salida: 0 = todo OK, 1 = alerta, 2 = crítico.
 
  Uso (PowerShell como administrador, con una cuenta de Windows con acceso a SQL Server):
@@ -27,6 +28,9 @@ param(
     [double]$LimiteDatosGB = 10,          # límite de datos de SQL Server Express
     [int]$MaxHorasSinRespaldo = 26,       # respaldo diario + 2 h de margen
     [int]$MaxFallidos24h = 20,
+    [int]$UmbralCpuPct = 85,              # promedio de 5 muestras de 1 s
+    [int]$UmbralMemoriaPct = 90,
+    [string]$CarpetaLogs = "C:\SGA\app\logs",   # logs de la aplicación en este equipo
     [switch]$Integridad
 )
 
@@ -81,6 +85,27 @@ try {
     Registrar "Servicio SQL Server" $svc.Status "Running" $estado $Servicio
 } catch {
     Registrar "Servicio SQL Server" "No encontrado" "Running" "CRITICO" $_.Exception.Message
+}
+
+# 1b. CPU y memoria del servidor (S16: métricas de infraestructura) --------
+try {
+    $muestras = 1..5 | ForEach-Object {
+        (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime
+        Start-Sleep -Seconds 1
+    }
+    $cpu = [math]::Round(($muestras | Measure-Object -Average).Average, 0)
+    $estado = if ($cpu -le $UmbralCpuPct) { "OK" } else { "ALERTA" }
+    Registrar "Uso de CPU (%)" $cpu "<= $UmbralCpuPct" $estado "Promedio de 5 muestras de 1 s"
+
+    $so = Get-CimInstance Win32_OperatingSystem
+    $memPct = [math]::Round(100 * (1 - $so.FreePhysicalMemory / $so.TotalVisibleMemorySize), 0)
+    $sqlMB = 0
+    $proc = Get-Process -Name sqlservr -ErrorAction SilentlyContinue
+    if ($proc) { $sqlMB = [math]::Round(($proc | Measure-Object WorkingSet64 -Sum).Sum / 1MB, 0) }
+    $estado = if ($memPct -le $UmbralMemoriaPct) { "OK" } else { "ALERTA" }
+    Registrar "Uso de memoria (%)" $memPct "<= $UmbralMemoriaPct" $estado "SQL Server usa $sqlMB MB"
+} catch {
+    Registrar "Uso de CPU y memoria" "-" "-" "ALERTA" ("No se pudo medir: " + $_.Exception.Message)
 }
 
 # 2. Conexión y tiempo de respuesta ----------------------------------------
@@ -175,6 +200,23 @@ if ($conectado) {
     }
 }
 
+# 9. Errores registrados por la aplicación (24 h) --------------------------
+# Logback escribe "AAAA-MM-DD HH:MM:SS NIVEL clase - mensaje" en logs/sga.log y rota a diario.
+if (Test-Path $CarpetaLogs) {
+    $desde = $inicio.AddHours(-24)
+    $errores = @(Get-ChildItem -Path $CarpetaLogs -Filter "sga*.log" |
+        Where-Object { $_.LastWriteTime -ge $desde } |
+        ForEach-Object { Get-Content -Path $_.FullName -Encoding UTF8 } |
+        Where-Object { $_ -match '^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ERROR ' -and
+            [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', $null) -ge $desde })
+    $estado = if ($errores.Count -eq 0) { "OK" } else { "ALERTA" }
+    $detalle = if ($errores.Count -eq 0) { "Sin errores en $CarpetaLogs" } else {
+        $t = $errores[-1]; if ($t.Length -gt 110) { $t = $t.Substring(0, 110) + "..." }; "Último: $t" }
+    Registrar "Errores en el log de la aplicación (24 h)" $errores.Count "<= 0" $estado $detalle
+} else {
+    Registrar "Errores en el log de la aplicación (24 h)" "-" "<= 0" "OK" "Este equipo no tiene logs del SGA ($CarpetaLogs)"
+}
+
 # Reporte, histórico y alerta ---------------------------------------------
 $peor = if ($resultados.Estado -contains "CRITICO") { "CRITICO" } elseif ($resultados.Estado -contains "ALERTA") { "ALERTA" } else { "OK" }
 $nl = [Environment]::NewLine
@@ -185,6 +227,19 @@ $archivo = "$Carpeta\reportes\monitoreo_$sello.txt"
 Set-Content -Path $archivo -Value $texto -Encoding UTF8
 $resultados | Select-Object @{n = 'Fecha'; e = { $inicio.ToString("yyyy-MM-dd HH:mm") } }, Indicador, Valor, Umbral, Estado |
     Export-Csv "$Carpeta\historico_kpi.csv" -Append -NoTypeInformation -Encoding UTF8 -Delimiter ";"
+
+# Panel de monitoreo (S16: visualización): últimos 30 días del histórico en un HTML sin dependencias
+try {
+    $limite = $inicio.AddDays(-30).ToString("yyyy-MM-dd HH:mm")
+    $hist = @(Import-Csv "$Carpeta\historico_kpi.csv" -Delimiter ";" -Encoding UTF8 | Where-Object { $_.Fecha -ge $limite })
+    $json = (ConvertTo-Json -InputObject $hist -Compress).Replace("</", "<\/")
+    $plantilla = Get-Content -Raw -Encoding UTF8 "$PSScriptRoot\dashboard_plantilla.html"
+    $html = $plantilla.Replace("/*DATOS*/[]", $json).Replace("/*GENERADO*/", $inicio.ToString("dd/MM/yyyy HH:mm"))
+    Set-Content -Path "$Carpeta\dashboard.html" -Value $html -Encoding UTF8
+    $texto += "Panel: $Carpeta\dashboard.html" + $nl
+} catch {
+    Write-Warning "No se pudo generar el panel de monitoreo: $($_.Exception.Message)"
+}
 Write-Output $texto
 
 if ($peor -ne "OK") {
