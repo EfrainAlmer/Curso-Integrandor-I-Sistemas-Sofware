@@ -29,6 +29,9 @@ Aplicación de escritorio en **Java 17 + Swing (FlatLaf)** con **SQL Server**, o
 | Apoderado (primer ingreso, RF02) | `apo70000002` | `Pitagoras2026` (pide cambiarla) |
 
 - 5 grados × 4 secciones (A y B mañana, C y D tarde) = **20 secciones**, **10 alumnos por sección** (200).
+- **Antes de usar el sistema con datos reales**, estas cuentas y datos deben eliminarse: la clave es pública.
+  `database/09_preparar_produccion.ps1` hace una copia de seguridad, borra los datos de prueba y deja solo la
+  cuenta `director` con una clave temporal aleatoria que se cambia en el primer ingreso.
 - 5 áreas: Matemática (4 competencias), Comunicación, Ciencia y Tecnología, Ciencias Sociales e Inglés (3 cada una).
 - Cada área tiene 2 docentes: uno dicta en A-B y el otro en C-D (`docente01`: Matemática A-B, `docente02`: Matemática C-D, …).
 - Bimestres 1 a 3 **cerrados** con notas y conclusiones descriptivas; bimestre 4 **abierto** con notas parciales.
@@ -103,9 +106,9 @@ I (interfaces pequeñas por agregado), D (los services reciben interfaces por co
 
 ## 7. Pruebas
 
-`src/test/java`: 155 pruebas en 14 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
+`src/test/java`: 157 pruebas en 15 clases (`AuthServiceTest`, `DocenteServiceTest`, `DireccionServicesTest`,
 `ConsultasTest`, `ReglaCalificativoTest`, `BCryptUtilTest`, `ValidacionesTest` y las de seguridad
-`InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`, `InactividadConfigTest`, `AuditoriaDescripcionTest`, `AsistenciaSoloLecturaTest` y `AlertasOperacionTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
+`InyeccionSqlTest` y `RespaldoRutaSeguraTest`, más `ConexionBDTest`, `InactividadConfigTest`, `AuditoriaDescripcionTest`, `AsistenciaSoloLecturaTest`, `AlertasOperacionTest` y `PreparacionProduccionTest`). Los DAO se simulan con Mockito, así las pruebas no necesitan
 SQL Server.
 
 - Cobertura: `mvn test` genera también el reporte de JaCoCo en `target/site/jacoco/index.html`
