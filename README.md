@@ -18,6 +18,11 @@ Aplicación de escritorio en **Java 17 + Swing (FlatLaf)** con **SQL Server**, o
    o una WiFi sin aislamiento de clientes entre los equipos y el servidor.
 3. **Ejecutar**: abra el proyecto Maven en NetBeans/IntelliJ y ejecute `pe.edu.pitagoras.sga.Main`.
    - Pruebas: `mvn test` · Javadoc: `mvn javadoc:javadoc` · JAR ejecutable: `mvn package`.
+   - El JAR **no incluye** `config.properties` (lo excluye el `pom.xml`): en cada equipo se copia junto al JAR y la
+     aplicación se ejecuta desde esa carpeta (`cd C:\SGA\app` y `java -jar sga-1.0-SNAPSHOT.jar`).
+4. **Red** (servidor): permita el puerto 1433 solo para la red local, con la red en perfil privado:
+   `New-NetFirewallRule -DisplayName "SGA - SQL Server 1433 (red local)" -Direction Inbound -Protocol TCP -LocalPort 1433 -RemoteAddress LocalSubnet -Profile Private -Action Allow`.
+   Desde un cliente se comprueba con `Test-NetConnection IP_DEL_SERVIDOR -Port 1433` (caso CP-22).
 
 ## 2. Datos de prueba (todos ficticios)
 
@@ -120,9 +125,10 @@ SQL Server.
   La clave del proyecto y las exclusiones de cobertura están en el `pom.xml`.
 - Seguridad: `pruebas/seguridad/` tiene las pruebas de penetración (PT-01 a PT-12) y sus resultados;
   `database/04_endurecer_sga_app.sql` deja la bitácora de solo inserción y retira `dbcreator`.
-- Monitoreo y mantenimiento (semanas 16 y 17): `database/05_monitoreo_sga.ps1` revisa el servidor (servicio, tiempo de
-  respuesta, espacio, último respaldo, intentos fallidos y cuentas bloqueadas), copia la bitácora fuera de la base y deja
-  una alerta en el Visor de eventos; `database/06_programar_tareas.ps1` programa el respaldo diario verificado, el
+- Monitoreo y mantenimiento (semanas 16 y 17): `database/05_monitoreo_sga.ps1` revisa el servidor (servicio, CPU, memoria,
+  tiempo de respuesta, espacio, último respaldo, intentos fallidos, cuentas bloqueadas y líneas ERROR del log en 24 h),
+  copia la bitácora fuera de la base, deja una alerta en el Visor de eventos y genera el panel `dashboard.html` con las
+  tendencias de 30 días a partir de `database/dashboard_plantilla.html`; `database/06_programar_tareas.ps1` programa el respaldo diario verificado, el
   monitoreo cada hora, la revisión de integridad semanal y la prueba de restauración trimestral en el Programador de
   tareas de Windows. `database/08_prueba_restauracion.ps1` restaura la última copia en una base de prueba, la verifica y
   mide el tiempo de recuperación. Ambos scripts guardan su resultado en la tabla `EstadoOperacion`
