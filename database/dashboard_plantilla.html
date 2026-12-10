@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta http-equiv="refresh" content="300">
+<title>SGA - Panel de monitoreo</title>
+<style>
+ :root{--azul:#1F3864;--ok:#15803D;--alerta:#B45309;--critico:#B91C1C;--gris:#6B7280;--borde:#D9E1EA}
+ body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#F3F5F8;color:#1F2937}
+ header{background:var(--azul);color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+ header h1{font-size:20px;margin:0} header span{font-size:13px;opacity:.85}
+ main{padding:18px 24px;max-width:1300px;margin:auto}
+ .estado{display:inline-block;padding:3px 10px;border-radius:12px;font-weight:600;font-size:13px;color:#fff}
+ .OK{background:var(--ok)} .ALERTA{background:var(--alerta)} .CRITICO{background:var(--critico)}
+ .tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin:12px 0 18px}
+ .tarjeta{background:#fff;border:1px solid var(--borde);border-left:5px solid var(--ok);border-radius:6px;padding:10px 12px}
+ .tarjeta.ALERTA{border-left-color:var(--alerta);background:#FFF8EE} .tarjeta.CRITICO{border-left-color:var(--critico);background:#FFF1F1}
+ .tarjeta .n{font-size:12px;color:var(--gris)} .tarjeta .v{font-size:22px;font-weight:600;margin-top:2px} .tarjeta .u{font-size:11px;color:var(--gris)}
+ .graficos{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px}
+ .grafico{background:#fff;border:1px solid var(--borde);border-radius:6px;padding:10px 12px}
+ .grafico h3{font-size:14px;margin:0 0 4px;color:var(--azul)} .grafico .u{font-size:11px;color:var(--gris)}
+ svg text{font-size:10px;fill:#6B7280}
+ table{border-collapse:collapse;width:100%;background:#fff;font-size:13px;margin-top:8px}
+ th,td{border:1px solid var(--borde);padding:5px 8px;text-align:left} th{background:var(--azul);color:#fff}
+ h2{font-size:16px;color:var(--azul);margin:22px 0 6px}
+ footer{font-size:11px;color:var(--gris);padding:10px 24px 24px;max-width:1300px;margin:auto}
+</style></head><body>
+<header><h1>SGA · Panel de monitoreo del servidor</h1><span id="cab"></span></header>
+<main>
+ <div>Estado general de la última ejecución: <span id="general" class="estado"></span></div>
+ <div class="tarjetas" id="tarjetas"></div>
+ <h2>Tendencia de los últimos 30 días</h2>
+ <div class="graficos" id="graficos"></div>
+ <h2>Alertas de los últimos 30 días</h2>
+ <div id="alertas"></div>
+</main>
+<footer>Generado por database/05_monitoreo_sga.ps1 a partir de historico_kpi.csv. La línea discontinua roja es el umbral de cada indicador. La página se recarga cada 5 minutos.</footer>
+<script>
+const DATOS = /*DATOS*/[];
+const GENERADO = "/*GENERADO*/";
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+const filas = (Array.isArray(DATOS) ? DATOS : [DATOS]).map(r => ({ f: r.Fecha, i: r.Indicador, v: r.Valor, u: r.Umbral, e: r.Estado }));
+const fechas = [...new Set(filas.map(r => r.f))].sort();
+const ultima = fechas[fechas.length - 1];
+document.getElementById('cab').textContent = 'Última medición: ' + (ultima || '—') + ' · generado ' + GENERADO;
+const actuales = filas.filter(r => r.f === ultima);
+const peor = actuales.some(r => r.e === 'CRITICO') ? 'CRITICO' : actuales.some(r => r.e === 'ALERTA') ? 'ALERTA' : 'OK';
+const g = document.getElementById('general'); g.textContent = peor; g.className = 'estado ' + peor;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+document.getElementById('tarjetas').innerHTML = actuales.map(r =>
+  `<div class="tarjeta ${esc(r.e)}"><div class="n">${esc(r.i)}</div><div class="v">${esc(r.v)}</div><div class="u">Umbral: ${esc(r.u)} · ${esc(r.e)}</div></div>`).join('');
+function grafico(nombre, titulo) {
+  // Umbral simple ("<= 2000", ">= 5"); los compuestos ("< 80 % de 10 GB") no se dibujan
+  const umb = u => { const m = /^\s*(<=|>=|<|>)\s*([0-9]+(?:[.,][0-9]+)?)\s*$/.exec(String(u)); return m ? { v: num(m[2]), min: m[1][0] === '>' } : null; };
+  const pts = filas.filter(r => r.i === nombre).map(r => ({ f: r.f, v: num(r.v), u: umb(r.u) })).filter(p => p.v !== null);
+  if (pts.length === 0) return '';
+  const W = 400, H = 150, L = 38, B = 22, T = 8;
+  const ult = pts[pts.length - 1].u; const umbral = ult ? ult.v : null; const minimo = ult ? ult.min : false;
+  const max = Math.max(...pts.map(p => p.v), umbral || 0) * 1.1 || 1;
+  const x = k => L + (pts.length === 1 ? (W - L - 8) / 2 : k * (W - L - 8) / (pts.length - 1));
+  const y = v => T + (H - T - B) * (1 - v / max);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(titulo)}">`;
+  for (const t of [0, max / 2, max]) s += `<line x1="${L}" x2="${W - 8}" y1="${y(t)}" y2="${y(t)}" stroke="#EEF1F5"/><text x="${L - 4}" y="${y(t) + 3}" text-anchor="end">${(+t.toFixed(max < 10 ? 2 : 0)).toLocaleString('es-PE')}</text>`;
+  if (umbral !== null) s += `<line x1="${L}" x2="${W - 8}" y1="${y(umbral)}" y2="${y(umbral)}" stroke="#B91C1C" stroke-dasharray="5 4"/>`;
+  s += `<polyline fill="none" stroke="#2B5F94" stroke-width="2" points="${pts.map((p, k) => x(k) + ',' + y(p.v)).join(' ')}"/>`;
+  pts.forEach((p, k) => { s += `<circle cx="${x(k)}" cy="${y(p.v)}" r="2.5" fill="${umbral !== null && (minimo ? p.v < umbral : p.v > umbral) ? '#B91C1C' : '#2B5F94'}"><title>${esc(p.f)}: ${p.v}</title></circle>`; });
+  s += `<text x="${L}" y="${H - 6}">${esc(pts[0].f)}</text><text x="${W - 8}" y="${H - 6}" text-anchor="end">${esc(pts[pts.length - 1].f)}</text></svg>`;
+  return `<div class="grafico"><h3>${esc(titulo)}</h3><div class="u">${pts.length} mediciones · último valor ${pts[pts.length - 1].v}</div>${s}</div>`;
+}
+const indicadores = [...new Set(filas.map(r => r.i))];
+const conDisco = indicadores.find(i => /^Espacio libre/.test(i));
+document.getElementById('graficos').innerHTML = [
+  ['Tiempo de respuesta de la BD (ms)', 'Tiempo de respuesta de la BD (ms)'],
+  ['Uso de CPU (%)', 'Uso de CPU (%)'],
+  ['Uso de memoria (%)', 'Uso de memoria (%)'],
+  ['Horas desde el último respaldo', 'Horas desde el último respaldo'],
+  [conDisco, conDisco || 'Espacio libre'],
+  ['Tamaño de datos (GB)', 'Tamaño de datos (GB)'],
+  ['Inicios de sesión fallidos (24 h)', 'Inicios de sesión fallidos (24 h)'],
+  ['Errores en el log de la aplicación (24 h)', 'Errores en el log de la aplicación (24 h)'],
+].filter(([n]) => n).map(([n, t]) => grafico(n, t)).join('');
+const alertas = filas.filter(r => r.e !== 'OK').reverse();
+document.getElementById('alertas').innerHTML = alertas.length === 0 ? '<p>Sin alertas en el periodo.</p>' :
+  '<table><tr><th>Fecha</th><th>Indicador</th><th>Valor</th><th>Umbral</th><th>Estado</th></tr>' +
+  alertas.slice(0, 100).map(r => `<tr><td>${esc(r.f)}</td><td>${esc(r.i)}</td><td>${esc(r.v)}</td><td>${esc(r.u)}</td><td><span class="estado ${esc(r.e)}">${esc(r.e)}</span></td></tr>`).join('') + '</table>';
+</script></body></html>
