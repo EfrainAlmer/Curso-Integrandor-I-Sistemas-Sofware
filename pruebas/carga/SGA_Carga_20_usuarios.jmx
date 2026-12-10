@@ -1,0 +1,483 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Prueba de carga del SGA (Semana 14, RNF05): 20 usuarios concurrentes contra SQL Server
+  (2 directores, 10 docentes, 8 apoderados). Ejecuta las mismas consultas SQL que la aplicación.
+  Uso:
+    jmeter -n -t SGA_Carga_20_usuarios.jmx -l resultados.jtl -e -o reporte -Jdb.password=CLAVE
+  Opcionales: -Jdb.url=... -Jdb.user=... -Jiteraciones=10 -Jrampa=10 -Jdocentes=10 -Jdirectores=2 -Japoderados=8
+  La contraseña NO se guarda en este archivo. La escritura reescribe el mismo calificativo: no altera datos.
+-->
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="SGA - Prueba de carga (20 usuarios)">
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments">
+          <elementProp name="periodo" elementType="Argument">
+            <stringProp name="Argument.name">periodo</stringProp>
+            <stringProp name="Argument.value">4</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
+        </collectionProp>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <JDBCDataSource guiclass="TestBeanGUI" testclass="JDBCDataSource" testname="Conexión a SQL Server (sga_app)">
+        <stringProp name="dataSource">sga</stringProp>
+        <stringProp name="dbUrl">${__P(db.url,jdbc:sqlserver://localhost:1433;databaseName=BD_GestionAcademica_Pitagoras;encrypt=true;trustServerCertificate=true)}</stringProp>
+        <stringProp name="driver">com.microsoft.sqlserver.jdbc.SQLServerDriver</stringProp>
+        <stringProp name="username">${__P(db.user,sga_app)}</stringProp>
+        <stringProp name="password">${__P(db.password,)}</stringProp>
+        <stringProp name="poolMax">20</stringProp>
+        <stringProp name="timeout">10000</stringProp>
+        <stringProp name="trimInterval">60000</stringProp>
+        <boolProp name="autocommit">true</boolProp>
+        <stringProp name="transactionIsolation">DEFAULT</stringProp>
+        <boolProp name="keepAlive">true</boolProp>
+        <stringProp name="connectionAge">5000</stringProp>
+        <stringProp name="checkQuery">SELECT 1</stringProp>
+        <boolProp name="preinit">true</boolProp>
+        <stringProp name="initQuery"></stringProp>
+        <stringProp name="connectionProperties"></stringProp>
+        <stringProp name="poolPreparedStatements">-1</stringProp>
+      </JDBCDataSource>
+      <hashTree/>
+    <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Directores">
+      <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+      <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+        <stringProp name="LoopController.loops">${__P(iteraciones,10)}</stringProp>
+        <boolProp name="LoopController.continue_forever">false</boolProp>
+      </elementProp>
+      <stringProp name="ThreadGroup.num_threads">${__P(directores,2)}</stringProp>
+      <stringProp name="ThreadGroup.ramp_time">${__P(rampa,10)}</stringProp>
+      <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      <boolProp name="ThreadGroup.scheduler">false</boolProp>
+    </ThreadGroup>
+    <hashTree>
+      <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="01 Inicio de sesión">
+        <boolProp name="TransactionController.includeTimers">false</boolProp>
+        <boolProp name="TransactionController.parent">false</boolProp>
+      </TransactionController>
+      <hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Buscar usuario">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT u.UsuarioId, u.Username, u.PasswordHash, r.Nombre AS Rol, u.Estado, u.DebeCambiarPassword, u.IntentosFallidos, u.BloqueadoHasta FROM Usuario u JOIN Rol r ON r.RolId = u.RolId WHERE u.Username = ?</stringProp>
+          <stringProp name="queryArguments">${usuario}</stringProp>
+          <stringProp name="queryArgumentsTypes">VARCHAR</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+          <UserParameters guiclass="UserParametersGui" testclass="UserParameters" testname="Preparar usuario">
+            <collectionProp name="UserParameters.names">
+              <stringProp name="n_usuario">usuario</stringProp>
+            </collectionProp>
+            <collectionProp name="UserParameters.thread_values">
+              <collectionProp name="u_usuario">
+                <stringProp name="v_usuario">${__jexl3(${__threadNum} % 2 == 1 ? 'director' : 'coordinador')}</stringProp>
+              </collectionProp>
+            </collectionProp>
+            <boolProp name="UserParameters.per_iteration">true</boolProp>
+          </UserParameters>
+          <hashTree/>
+        </hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Reiniciar intentos">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Update Statement</stringProp>
+          <stringProp name="query">UPDATE Usuario SET IntentosFallidos = 0, BloqueadoHasta = NULL WHERE Username = ?</stringProp>
+          <stringProp name="queryArguments">${usuario}</stringProp>
+          <stringProp name="queryArgumentsTypes">VARCHAR</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+      </hashTree>
+      <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Pausa del usuario">
+        <intProp name="ActionProcessor.action">1</intProp>
+        <intProp name="ActionProcessor.target">0</intProp>
+        <stringProp name="ActionProcessor.duration">0</stringProp>
+      </TestAction>
+      <hashTree>
+        <UniformRandomTimer guiclass="UniformRandomTimerGui" testclass="UniformRandomTimer" testname="1 a 3 segundos">
+          <stringProp name="ConstantTimer.delay">1000</stringProp>
+          <stringProp name="RandomTimer.range">2000</stringProp>
+        </UniformRandomTimer>
+        <hashTree/>
+      </hashTree>
+      <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="02 Panel de indicadores">
+        <boolProp name="TransactionController.includeTimers">false</boolProp>
+        <boolProp name="TransactionController.parent">false</boolProp>
+      </TransactionController>
+      <hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Alumnos activos">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Select Statement</stringProp>
+          <stringProp name="query">SELECT a.AlumnoId, a.DNI, a.Nombre, a.Apellido, a.NombreApoderado, a.TelefonoApoderado, a.Estado, u.Username AS UsuarioApoderado, s.SeccionId, s.GradoId, g.Nombre AS Grado, s.Nombre AS Letra, t.Nombre AS Turno FROM Alumno a JOIN Seccion s ON s.SeccionId = a.SeccionId JOIN Grado g ON g.GradoId = s.GradoId JOIN Turno t ON t.TurnoId = s.TurnoId LEFT JOIN Usuario u ON u.UsuarioId = a.UsuarioId WHERE 1 = 1 AND a.Estado = 'ACTIVO' ORDER BY s.GradoId, s.Nombre, a.Apellido, a.Nombre</stringProp>
+          <stringProp name="queryArguments"></stringProp>
+          <stringProp name="queryArgumentsTypes"></stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Carga académica">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Select Statement</stringProp>
+          <stringProp name="query">SELECT cs.CursoSeccionId, c.CursoId, c.Nombre AS Curso, s.SeccionId, s.GradoId, g.Nombre AS Grado, s.Nombre AS Letra, t.Nombre AS Turno, d.DocenteId, d.Nombre AS DocNombre, d.Apellido AS DocApellido FROM CursoSeccion cs JOIN Curso c ON c.CursoId = cs.CursoId JOIN Seccion s ON s.SeccionId = cs.SeccionId JOIN Grado g ON g.GradoId = s.GradoId JOIN Turno t ON t.TurnoId = s.TurnoId JOIN Docente d ON d.DocenteId = cs.DocenteId ORDER BY s.GradoId, s.Nombre, c.CursoId</stringProp>
+          <stringProp name="queryArguments"></stringProp>
+          <stringProp name="queryArgumentsTypes"></stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Notas del bimestre 4">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT n.AlumnoId, e.CursoSeccionId, c.CursoId, c.Nombre AS Curso, e.CodigoCompetencia, p.PeriodoId, p.BimestreNum, n.Calificativo FROM Nota n JOIN Evaluacion e ON e.EvaluacionId = n.EvaluacionId JOIN CursoSeccion cs ON cs.CursoSeccionId = e.CursoSeccionId JOIN Curso c ON c.CursoId = cs.CursoId JOIN Periodo p ON p.PeriodoId = e.PeriodoId WHERE 1 = 1 AND p.PeriodoId = ? ORDER BY p.BimestreNum, c.CursoId, n.AlumnoId, e.CodigoCompetencia</stringProp>
+          <stringProp name="queryArguments">${periodo}</stringProp>
+          <stringProp name="queryArgumentsTypes">INTEGER</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+      </hashTree>
+      <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Pausa del usuario">
+        <intProp name="ActionProcessor.action">1</intProp>
+        <intProp name="ActionProcessor.target">0</intProp>
+        <stringProp name="ActionProcessor.duration">0</stringProp>
+      </TestAction>
+      <hashTree>
+        <UniformRandomTimer guiclass="UniformRandomTimerGui" testclass="UniformRandomTimer" testname="1 a 3 segundos">
+          <stringProp name="ConstantTimer.delay">1000</stringProp>
+          <stringProp name="RandomTimer.range">2000</stringProp>
+        </UniformRandomTimer>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+    <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Docentes">
+      <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+      <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+        <stringProp name="LoopController.loops">${__P(iteraciones,10)}</stringProp>
+        <boolProp name="LoopController.continue_forever">false</boolProp>
+      </elementProp>
+      <stringProp name="ThreadGroup.num_threads">${__P(docentes,10)}</stringProp>
+      <stringProp name="ThreadGroup.ramp_time">${__P(rampa,10)}</stringProp>
+      <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      <boolProp name="ThreadGroup.scheduler">false</boolProp>
+    </ThreadGroup>
+    <hashTree>
+      <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="01 Inicio de sesión">
+        <boolProp name="TransactionController.includeTimers">false</boolProp>
+        <boolProp name="TransactionController.parent">false</boolProp>
+      </TransactionController>
+      <hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Buscar usuario">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT u.UsuarioId, u.Username, u.PasswordHash, r.Nombre AS Rol, u.Estado, u.DebeCambiarPassword, u.IntentosFallidos, u.BloqueadoHasta FROM Usuario u JOIN Rol r ON r.RolId = u.RolId WHERE u.Username = ?</stringProp>
+          <stringProp name="queryArguments">${usuario}</stringProp>
+          <stringProp name="queryArgumentsTypes">VARCHAR</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+          <UserParameters guiclass="UserParametersGui" testclass="UserParameters" testname="Preparar usuario">
+            <collectionProp name="UserParameters.names">
+              <stringProp name="n_usuario">usuario</stringProp>
+            </collectionProp>
+            <collectionProp name="UserParameters.thread_values">
+              <collectionProp name="u_usuario">
+                <stringProp name="v_usuario">${__jexl3((${__threadNum} - 1) % 10 + 1 &lt; 10 ? 'docente0' + ((${__threadNum} - 1) % 10 + 1) : 'docente10')}</stringProp>
+              </collectionProp>
+            </collectionProp>
+            <boolProp name="UserParameters.per_iteration">true</boolProp>
+          </UserParameters>
+          <hashTree/>
+        </hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Reiniciar intentos">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Update Statement</stringProp>
+          <stringProp name="query">UPDATE Usuario SET IntentosFallidos = 0, BloqueadoHasta = NULL WHERE Username = ?</stringProp>
+          <stringProp name="queryArguments">${usuario}</stringProp>
+          <stringProp name="queryArgumentsTypes">VARCHAR</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+      </hashTree>
+      <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Pausa del usuario">
+        <intProp name="ActionProcessor.action">1</intProp>
+        <intProp name="ActionProcessor.target">0</intProp>
+        <stringProp name="ActionProcessor.duration">0</stringProp>
+      </TestAction>
+      <hashTree>
+        <UniformRandomTimer guiclass="UniformRandomTimerGui" testclass="UniformRandomTimer" testname="1 a 3 segundos">
+          <stringProp name="ConstantTimer.delay">1000</stringProp>
+          <stringProp name="RandomTimer.range">2000</stringProp>
+        </UniformRandomTimer>
+        <hashTree/>
+      </hashTree>
+      <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="03 Guardar calificaciones">
+        <boolProp name="TransactionController.includeTimers">false</boolProp>
+        <boolProp name="TransactionController.parent">false</boolProp>
+      </TransactionController>
+      <hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Competencias de la carga">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT EvaluacionId, CodigoCompetencia FROM Evaluacion WHERE CursoSeccionId = ? AND PeriodoId = ?</stringProp>
+          <stringProp name="queryArguments">${cs},${periodo}</stringProp>
+          <stringProp name="queryArgumentsTypes">INTEGER,INTEGER</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+          <UserParameters guiclass="UserParametersGui" testclass="UserParameters" testname="Preparar cs">
+            <collectionProp name="UserParameters.names">
+              <stringProp name="n_cs">cs</stringProp>
+            </collectionProp>
+            <collectionProp name="UserParameters.thread_values">
+              <collectionProp name="u_cs">
+                <stringProp name="v_cs">${__jexl3(3 * ${__Random(0,32)} + ${__Random(1,2)})}</stringProp>
+              </collectionProp>
+            </collectionProp>
+            <boolProp name="UserParameters.per_iteration">true</boolProp>
+          </UserParameters>
+          <hashTree/>
+        </hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Notas actuales">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT n.AlumnoId, n.EvaluacionId, n.Calificativo FROM Nota n JOIN Evaluacion e ON e.EvaluacionId = n.EvaluacionId WHERE e.CursoSeccionId = ? AND e.PeriodoId = ?</stringProp>
+          <stringProp name="queryArguments">${cs},${periodo}</stringProp>
+          <stringProp name="queryArgumentsTypes">INTEGER,INTEGER</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Guardar (reescribe el mismo valor)">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Update Statement</stringProp>
+          <stringProp name="query">UPDATE Nota SET Calificativo = Calificativo, Fecha = Fecha WHERE EvaluacionId IN (SELECT EvaluacionId FROM Evaluacion WHERE CursoSeccionId = ? AND PeriodoId = ?)</stringProp>
+          <stringProp name="queryArguments">${cs},${periodo}</stringProp>
+          <stringProp name="queryArgumentsTypes">INTEGER,INTEGER</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+      </hashTree>
+      <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Pausa del usuario">
+        <intProp name="ActionProcessor.action">1</intProp>
+        <intProp name="ActionProcessor.target">0</intProp>
+        <stringProp name="ActionProcessor.duration">0</stringProp>
+      </TestAction>
+      <hashTree>
+        <UniformRandomTimer guiclass="UniformRandomTimerGui" testclass="UniformRandomTimer" testname="1 a 3 segundos">
+          <stringProp name="ConstantTimer.delay">1000</stringProp>
+          <stringProp name="RandomTimer.range">2000</stringProp>
+        </UniformRandomTimer>
+        <hashTree/>
+      </hashTree>
+      <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="04 Consultar asistencia">
+        <boolProp name="TransactionController.includeTimers">false</boolProp>
+        <boolProp name="TransactionController.parent">false</boolProp>
+      </TransactionController>
+      <hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Asistencia de la carga en el bimestre 4">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT s.AlumnoId, s.CursoSeccionId, c.Nombre AS Curso, s.Fecha, s.Estado, s.Justificada, s.Observacion FROM Asistencia s JOIN CursoSeccion cs ON cs.CursoSeccionId = s.CursoSeccionId JOIN Curso c ON c.CursoId = cs.CursoId WHERE 1 = 1 AND s.CursoSeccionId = ? AND s.Fecha &gt;= ? AND s.Fecha &lt;= ? ORDER BY s.Fecha, c.CursoId, s.AlumnoId</stringProp>
+          <stringProp name="queryArguments">${cs},2026-10-19,2026-12-18</stringProp>
+          <stringProp name="queryArgumentsTypes">INTEGER,DATE,DATE</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+      </hashTree>
+      <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Pausa del usuario">
+        <intProp name="ActionProcessor.action">1</intProp>
+        <intProp name="ActionProcessor.target">0</intProp>
+        <stringProp name="ActionProcessor.duration">0</stringProp>
+      </TestAction>
+      <hashTree>
+        <UniformRandomTimer guiclass="UniformRandomTimerGui" testclass="UniformRandomTimer" testname="1 a 3 segundos">
+          <stringProp name="ConstantTimer.delay">1000</stringProp>
+          <stringProp name="RandomTimer.range">2000</stringProp>
+        </UniformRandomTimer>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+    <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Apoderados">
+      <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+      <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+        <stringProp name="LoopController.loops">${__P(iteraciones,10)}</stringProp>
+        <boolProp name="LoopController.continue_forever">false</boolProp>
+      </elementProp>
+      <stringProp name="ThreadGroup.num_threads">${__P(apoderados,8)}</stringProp>
+      <stringProp name="ThreadGroup.ramp_time">${__P(rampa,10)}</stringProp>
+      <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      <boolProp name="ThreadGroup.scheduler">false</boolProp>
+    </ThreadGroup>
+    <hashTree>
+      <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="01 Inicio de sesión">
+        <boolProp name="TransactionController.includeTimers">false</boolProp>
+        <boolProp name="TransactionController.parent">false</boolProp>
+      </TransactionController>
+      <hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Buscar usuario">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT u.UsuarioId, u.Username, u.PasswordHash, r.Nombre AS Rol, u.Estado, u.DebeCambiarPassword, u.IntentosFallidos, u.BloqueadoHasta FROM Usuario u JOIN Rol r ON r.RolId = u.RolId WHERE u.Username = ?</stringProp>
+          <stringProp name="queryArguments">${usuario}</stringProp>
+          <stringProp name="queryArgumentsTypes">VARCHAR</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+          <UserParameters guiclass="UserParametersGui" testclass="UserParameters" testname="Preparar usuario">
+            <collectionProp name="UserParameters.names">
+              <stringProp name="n_usuario">usuario</stringProp>
+            </collectionProp>
+            <collectionProp name="UserParameters.thread_values">
+              <collectionProp name="u_usuario">
+                <stringProp name="v_usuario">apo${__intSum(70000000,${__threadNum})}</stringProp>
+              </collectionProp>
+            </collectionProp>
+            <boolProp name="UserParameters.per_iteration">true</boolProp>
+          </UserParameters>
+          <hashTree/>
+        </hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Reiniciar intentos">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Update Statement</stringProp>
+          <stringProp name="query">UPDATE Usuario SET IntentosFallidos = 0, BloqueadoHasta = NULL WHERE Username = ?</stringProp>
+          <stringProp name="queryArguments">${usuario}</stringProp>
+          <stringProp name="queryArgumentsTypes">VARCHAR</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+      </hashTree>
+      <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Pausa del usuario">
+        <intProp name="ActionProcessor.action">1</intProp>
+        <intProp name="ActionProcessor.target">0</intProp>
+        <stringProp name="ActionProcessor.duration">0</stringProp>
+      </TestAction>
+      <hashTree>
+        <UniformRandomTimer guiclass="UniformRandomTimerGui" testclass="UniformRandomTimer" testname="1 a 3 segundos">
+          <stringProp name="ConstantTimer.delay">1000</stringProp>
+          <stringProp name="RandomTimer.range">2000</stringProp>
+        </UniformRandomTimer>
+        <hashTree/>
+      </hashTree>
+      <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="05 Libreta del alumno">
+        <boolProp name="TransactionController.includeTimers">false</boolProp>
+        <boolProp name="TransactionController.parent">false</boolProp>
+      </TransactionController>
+      <hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Notas del alumno">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT n.AlumnoId, e.CursoSeccionId, c.CursoId, c.Nombre AS Curso, e.CodigoCompetencia, p.PeriodoId, p.BimestreNum, n.Calificativo FROM Nota n JOIN Evaluacion e ON e.EvaluacionId = n.EvaluacionId JOIN CursoSeccion cs ON cs.CursoSeccionId = e.CursoSeccionId JOIN Curso c ON c.CursoId = cs.CursoId JOIN Periodo p ON p.PeriodoId = e.PeriodoId WHERE 1 = 1 AND n.AlumnoId = ? ORDER BY p.BimestreNum, c.CursoId, n.AlumnoId, e.CodigoCompetencia</stringProp>
+          <stringProp name="queryArguments">${alumno}</stringProp>
+          <stringProp name="queryArgumentsTypes">INTEGER</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+          <UserParameters guiclass="UserParametersGui" testclass="UserParameters" testname="Preparar alumno">
+            <collectionProp name="UserParameters.names">
+              <stringProp name="n_alumno">alumno</stringProp>
+            </collectionProp>
+            <collectionProp name="UserParameters.thread_values">
+              <collectionProp name="u_alumno">
+                <stringProp name="v_alumno">${__Random(1,200)}</stringProp>
+              </collectionProp>
+            </collectionProp>
+            <boolProp name="UserParameters.per_iteration">true</boolProp>
+          </UserParameters>
+          <hashTree/>
+        </hashTree>
+        <JDBCSampler guiclass="TestBeanGUI" testclass="JDBCSampler" testname="Asistencia del alumno">
+          <stringProp name="dataSource">sga</stringProp>
+          <stringProp name="queryType">Prepared Select Statement</stringProp>
+          <stringProp name="query">SELECT s.AlumnoId, s.CursoSeccionId, c.Nombre AS Curso, s.Fecha, s.Estado, s.Justificada, s.Observacion FROM Asistencia s JOIN CursoSeccion cs ON cs.CursoSeccionId = s.CursoSeccionId JOIN Curso c ON c.CursoId = cs.CursoId WHERE 1 = 1 AND s.AlumnoId = ? ORDER BY s.Fecha, c.CursoId, s.AlumnoId</stringProp>
+          <stringProp name="queryArguments">${alumno}</stringProp>
+          <stringProp name="queryArgumentsTypes">INTEGER</stringProp>
+          <stringProp name="variableNames"></stringProp>
+          <stringProp name="resultVariable"></stringProp>
+          <stringProp name="queryTimeout">30</stringProp>
+          <stringProp name="resultSetMaxRows"></stringProp>
+          <stringProp name="resultSetHandler">Store as String</stringProp>
+        </JDBCSampler>
+        <hashTree>
+        </hashTree>
+      </hashTree>
+      <TestAction guiclass="TestActionGui" testclass="TestAction" testname="Pausa del usuario">
+        <intProp name="ActionProcessor.action">1</intProp>
+        <intProp name="ActionProcessor.target">0</intProp>
+        <stringProp name="ActionProcessor.duration">0</stringProp>
+      </TestAction>
+      <hashTree>
+        <UniformRandomTimer guiclass="UniformRandomTimerGui" testclass="UniformRandomTimer" testname="1 a 3 segundos">
+          <stringProp name="ConstantTimer.delay">1000</stringProp>
+          <stringProp name="RandomTimer.range">2000</stringProp>
+        </UniformRandomTimer>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
