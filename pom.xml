@@ -206,6 +206,8 @@
                                         <exclude>META-INF/*.SF</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
+                                        <!-- La configuracion con la clave de sga_app va junto al JAR, nunca dentro (seccion 14.3) -->
+                                        <exclude>config.properties</exclude>
                                     </excludes>
                                 </filter>
                             </filters>
